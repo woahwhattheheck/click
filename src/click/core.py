@@ -275,6 +275,12 @@ class Context:
                               format things wider than 80 characters by
                               default.  In addition to that, formatters might
                               add some safety mapping on the right.
+    :param max_option_width: the maximum width of an option declaration in
+                             the first column of the help page. Longer
+                             declarations put their descriptions on the next
+                             line. Use 0 to always put descriptions on the
+                             next line. If unset, inherit from the parent
+                             context or use the formatter's default.
     :param resilient_parsing: if this flag is enabled then Click will
                               parse without any interactivity or callback
                               invocation.  Default values will also be
@@ -355,6 +361,7 @@ class Context:
     invoked_subcommand: str | None
     terminal_width: int | None
     max_content_width: int | None
+    max_option_width: int | None
     allow_extra_args: bool
     allow_interspersed_args: bool
     ignore_unknown_options: bool
@@ -388,6 +395,8 @@ class Context:
         token_normalize_func: t.Callable[[str], str] | None = None,
         color: bool | None = None,
         show_default: bool | None = None,
+        *,
+        max_option_width: int | None = None,
     ) -> None:
         #: the parent context or `None` if none exists.
         self.parent = parent
@@ -445,6 +454,15 @@ class Context:
         #: The maximum width of formatted content (None implies a sensible
         #: default which is 80 for most things).
         self.max_content_width = max_content_width
+
+        if max_option_width is None and parent is not None:
+            max_option_width = parent.max_option_width
+
+        if max_option_width is not None and max_option_width < 0:
+            raise ValueError("max_option_width must not be negative")
+
+        #: The maximum width of option declarations in help.
+        self.max_option_width = max_option_width
 
         if allow_extra_args is None:
             allow_extra_args = command.allow_extra_args
@@ -1318,7 +1336,10 @@ class Command:
 
         if opts:
             with formatter.section(_("Options")):
-                formatter.write_dl(opts)
+                if ctx.max_option_width is None:
+                    formatter.write_dl(opts)
+                else:
+                    formatter.write_dl(opts, col_max=ctx.max_option_width)
 
     def format_arguments(self, ctx: Context, formatter: HelpFormatter) -> None:
         """Writes all arguments into the formatter, if at least one is documented.

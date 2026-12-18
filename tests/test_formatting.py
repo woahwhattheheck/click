@@ -54,6 +54,65 @@ def test_basic_functionality(runner):
     ]
 
 
+@pytest.mark.parametrize(
+    ("width", "short_on_same_line", "long_on_same_line"),
+    [(None, True, True), (15, True, False), (0, False, False)],
+)
+def test_max_option_width(runner, width, short_on_same_line, long_on_same_line):
+    settings = {} if width is None else {"max_option_width": width}
+
+    @click.command(context_settings=settings)
+    @click.option("--short", metavar="TEXT", help="Short description.")
+    @click.option("--very-long-option", metavar="TEXT", help="Long description.")
+    def cli(**kwargs):
+        pass
+
+    result = runner.invoke(cli, ["--help"], terminal_width=70)
+    assert result.exit_code == 0, result.output
+
+    lines = result.output.splitlines()
+    for declaration, help_text, same_line in (
+        ("--short TEXT", "Short description.", short_on_same_line),
+        ("--very-long-option TEXT", "Long description.", long_on_same_line),
+    ):
+        i = next(
+            i for i, line in enumerate(lines) if line.lstrip().startswith(declaration)
+        )
+        if same_line:
+            assert lines[i].endswith(help_text)
+        else:
+            assert lines[i].strip() == declaration
+            assert lines[i + 1].strip() == help_text
+
+
+def test_max_option_width_inherited_from_parent(runner):
+    @click.group(context_settings={"max_option_width": 0})
+    def cli():
+        pass
+
+    @cli.command(help="Child command.")
+    @click.option("--value", metavar="TEXT", help="Child option.")
+    def child(**kwargs):
+        pass
+
+    root = runner.invoke(cli, ["--help"], terminal_width=70)
+    assert root.exit_code == 0, root.output
+    assert any(
+        line.split() == ["child", "Child", "command."]
+        for line in root.output.splitlines()
+    )
+
+    result = runner.invoke(cli, ["child", "--help"], terminal_width=70)
+    assert result.exit_code == 0, result.output
+    lines = [line.strip() for line in result.output.splitlines()]
+    assert lines[lines.index("--value TEXT") + 1] == "Child option."
+
+
+def test_max_option_width_rejects_negative_value():
+    with pytest.raises(ValueError, match="max_option_width"):
+        click.Context(click.Command("cli"), max_option_width=-1)
+
+
 def test_wrapping_long_options_strings(runner):
     @click.group()
     def cli():
