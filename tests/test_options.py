@@ -1280,6 +1280,28 @@ def test_missing_envvar(runner):
 
 
 @pytest.mark.parametrize(
+    ("value", "error_hint"),
+    [
+        (None, "Error: Missing option '--port' (env var: 'MY_APP_PORT')."),
+        (
+            "not-int",
+            "Error: Invalid value for '--port' (env var: 'MY_APP_PORT'): "
+            "'not-int' is not a valid integer.",
+        ),
+    ],
+)
+def test_auto_envvar_error_hint(runner, value, error_hint):
+    @click.command(context_settings={"auto_envvar_prefix": "my-app"})
+    @click.option("--port", type=int, required=True, show_envvar=True)
+    def cli(port):
+        click.echo(port)
+
+    result = runner.invoke(cli, env={"MY_APP_PORT": value})
+    assert result.exit_code == 2
+    assert error_hint in result.output
+
+
+@pytest.mark.parametrize(
     ("envvar", "expected"),
     [
         ("UNITS", "'--units' (env var: 'UNITS')"),
